@@ -32,9 +32,9 @@ jobs:
       - name: Prepare feeds & PassWall source
         working-directory: sdk
         run: |
-          # 只更新 luci 和 packages，避免安装整个 luci feed 导致旧版 passwall 冲突
-          ./scripts/feeds update luci packages
-          ./scripts/feeds install -p packages lua luasrcdiet
+          # 只安装 luci-base 提供 po2lmo 和 jsmin 工具，避免与旧版 passwall 冲突
+          ./scripts/feeds update luci
+          ./scripts/feeds install -p luci luci-base
           git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall.git package/passwall-luci
 
       - name: Compile luci-app-passwall
