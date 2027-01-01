@@ -7,9 +7,6 @@ on:
         description: 'ImmortalWrt 版本号'
         required: true
         default: '25.12.2'
-  # 如需每天定时自动构建，取消下面两行注释
-  # schedule:
-  #   - cron: '0 20 * * *'
 
 jobs:
   build:
@@ -26,7 +23,6 @@ jobs:
           VERSION: ${{ inputs.immortalwrt_version || '25.12.2' }}
         run: |
           BASE_URL="https://downloads.immortalwrt.org/releases/${VERSION}/targets/x86/64"
-          # 动态匹配 SDK 文件名，避免 GCC 小版本变动导致链接失效
           SDK_FILE=$(curl -sL "${BASE_URL}/" | grep -oE 'immortalwrt-sdk-[^"]+\.tar\.zst' | head -n 1)
           echo "Downloading ${SDK_FILE}..."
           curl -fLO "${BASE_URL}/${SDK_FILE}"
@@ -36,8 +32,9 @@ jobs:
       - name: Prepare feeds & PassWall source
         working-directory: sdk
         run: |
-          ./scripts/feeds update luci
-          ./scripts/feeds install -a -p luci
+          # 只更新 luci 和 packages，避免安装整个 luci feed 导致旧版 passwall 冲突
+          ./scripts/feeds update luci packages
+          ./scripts/feeds install -p packages lua luasrcdiet
           git clone --depth=1 https://github.com/Openwrt-Passwall/openwrt-passwall.git package/passwall-luci
 
       - name: Compile luci-app-passwall
