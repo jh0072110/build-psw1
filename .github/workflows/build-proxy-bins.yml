@@ -1,0 +1,138 @@
+name: Build Proxy Binaries (sing-box / Xray / gost)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '选择要编译的项目'
+        type: choice
+        required: true
+        default: 'all'
+        options:
+          - all
+          - sing-box
+          - xray
+          - gost
+      go_version:
+        description: 'Go 版本（如 go1.28rc1）'
+        type: string
+        required: true
+        default: 'go1.28rc1'
+      upx_compress:
+        description: '是否使用 UPX 压缩二进制文件'
+        type: boolean
+        required: true
+        default: true
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  build-sing-box:
+    if: ${{ inputs.target == 'all' || inputs.target == 'sing-box' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup custom Go & UPX
+        run: |
+          curl -fLO "https://go.dev/dl/${{ inputs.go_version }}.linux-amd64.tar.gz"
+          sudo rm -rf /usr/local/go-custom
+          sudo mkdir -p /usr/local/go-custom
+          sudo tar -C /usr/local/go-custom --strip-components=1 -xzf "${{ inputs.go_version }}.linux-amd64.tar.gz"
+          echo "/usr/local/go-custom/bin" >> "$GITHUB_PATH"
+          /usr/local/go-custom/bin/go version
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            sudo apt-get update && sudo apt-get install -y upx-ucl
+          fi
+
+      - name: Build sing-box
+        run: |
+          git clone -b stable --single-branch https://github.com/SagerNet/sing-box
+          cd sing-box
+          VERSION=$(CGO_ENABLED=0 go run ./cmd/internal/read_tag)
+          LDFLAGS_SHARED=$(cat release/LDFLAGS)
+          echo "Building sing-box version: ${VERSION}"
+          CGO_ENABLED=0 GOOS="linux" GOARCH="amd64" go build -v -trimpath \
+            -tags "with_quic,with_wireguard,with_utls,badlinkname,tfogo_checklinkname0" \
+            -ldflags "-X 'github.com/sagernet/sing-box/constant.Version=${VERSION}' ${LDFLAGS_SHARED} -s -w -buildid=" \
+            -o sing-box ./cmd/sing-box
+          ls -lh sing-box
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            upx --best --lzma sing-box
+            ls -lh sing-box
+          fi
+
+      - name: Upload sing-box
+        uses: actions/upload-artifact@v7
+        with:
+          name: sing-box-linux-amd64-${{ inputs.go_version }}
+          path: sing-box/sing-box
+          retention-days: 7
+
+  build-xray:
+    if: ${{ inputs.target == 'all' || inputs.target == 'xray' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup custom Go & UPX
+        run: |
+          curl -fLO "https://go.dev/dl/${{ inputs.go_version }}.linux-amd64.tar.gz"
+          sudo rm -rf /usr/local/go-custom
+          sudo mkdir -p /usr/local/go-custom
+          sudo tar -C /usr/local/go-custom --strip-components=1 -xzf "${{ inputs.go_version }}.linux-amd64.tar.gz"
+          echo "/usr/local/go-custom/bin" >> "$GITHUB_PATH"
+          /usr/local/go-custom/bin/go version
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            sudo apt-get update && sudo apt-get install -y upx-ucl
+          fi
+
+      - name: Build Xray-core
+        run: |
+          git clone https://github.com/XTLS/Xray-core.git
+          cd Xray-core
+          go mod download
+          CGO_ENABLED=0 GOOS="linux" GOARCH="amd64" go build -o xray -trimpath -ldflags "-s -w -buildid=" ./main
+          ls -lh xray
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            upx --best --lzma xray
+            ls -lh xray
+          fi
+
+      - name: Upload Xray-core
+        uses: actions/upload-artifact@v7
+        with:
+          name: xray-linux-amd64-${{ inputs.go_version }}
+          path: Xray-core/xray
+          retention-days: 7
+
+  build-gost:
+    if: ${{ inputs.target == 'all' || inputs.target == 'gost' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Setup custom Go & UPX
+        run: |
+          curl -fLO "https://go.dev/dl/${{ inputs.go_version }}.linux-amd64.tar.gz"
+          sudo rm -rf /usr/local/go-custom
+          sudo mkdir -p /usr/local/go-custom
+          sudo tar -C /usr/local/go-custom --strip-components=1 -xzf "${{ inputs.go_version }}.linux-amd64.tar.gz"
+          echo "/usr/local/go-custom/bin" >> "$GITHUB_PATH"
+          /usr/local/go-custom/bin/go version
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            sudo apt-get update && sudo apt-get install -y upx-ucl
+          fi
+
+      - name: Build gost
+        run: |
+          git clone https://github.com/go-gost/gost.git
+          cd gost
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build --ldflags="-s -w" -v -x -a -o bin/gost cmd/gost/*.go
+          ls -lh bin/gost
+          if [ "${{ inputs.upx_compress }}" = "true" ]; then
+            upx --best --lzma bin/gost
+            ls -lh bin/gost
+          fi
+
+      - name: Upload gost
+        uses: actions/upload-artifact@v7
+        with:
+          name: gost-linux-amd64-${{ inputs.go_version }}
+          path: gost/bin/gost
+          retention-days: 7
